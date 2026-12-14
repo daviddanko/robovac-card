@@ -2,6 +2,14 @@
 
 This project uses [semantic versioning](https://semver.org/). Each version is a git tag (`vX.Y.Z`) with a GitHub release, which is what HACS uses to offer updates.
 
+## 1.0.1
+
+- Fix: with "follow HA theme", accent text looked dull on dark themes that don't tell HA they are dark (many custom themes). The card now checks the theme's real text color.
+- Fix: a mopping run in which the robot goes back to the dock to wash the mop (or recharge) counted as several short runs, so "Last cleaning" showed only the last part. Runs that start again within 20 minutes are now one run, and the integration's own last clean start/end sensors are used when there are any.
+- New `panel` option: `accent` (default) or `neutral` for a grey status panel.
+- The Last cleaning and Mop drying icons are grey instead of the accent color.
+- "Add button" under controls starts with an empty button instead of a stop button.
+
 ## 1.0.0
 
 - First version: a status panel (charging, cleaning with time and area, returning, error) with a battery bar, your own routine buttons, start/pause/dock controls, last cleaning, mop drying and an optional cleaning history.

@@ -17,11 +17,11 @@
 <body>
 <h1>robovac-card — preview with sample data (not Home Assistant)</h1>
 <div class="grid">
-  <div><p class="label">Docked, mop drying (follows HA dark theme)</p><div id="c1"></div></div>
+  <div><p class="label">Docked, mop drying · follows a dark HA theme that reports darkMode: false</p><div id="c1"></div></div>
   <div><p class="label">Cleaning the kitchen · theme: black, accent green</p><div id="c2"></div></div>
   <div><p class="label">theme: white, shape: pill, accent orange, show_history</p><div class="light" id="c3"></div></div>
   <div><p class="label">Four room buttons, no controls · returning</p><div id="c4"></div></div>
-  <div><p class="label">A plain vacuum: no extra sensors, no routines</p><div id="c5"></div></div>
+  <div><p class="label">A plain vacuum: no extra sensors, no routines · panel: neutral</p><div id="c5"></div></div>
   <div><p class="label">Error</p><div id="c6"></div></div>
 </div>
 
@@ -72,7 +72,13 @@
     for (const [ago, mins] of [...RUNS].reverse()) {
       const t = now - ago;
       if (t < start) continue;
-      out.push({ s: "cleaning", lu: t / 1000 }, { s: "returning", lu: (t + (mins - 2) * min) / 1000 }, { s: "docked", lu: (t + mins * min) / 1000 });
+      out.push({ s: "cleaning", lu: t / 1000 });
+      // Long runs go back to the dock twice to wash the mop.
+      if (mins > 30) for (const k of [1, 2]) {
+        const w = t + (k * mins / 3) * min;
+        out.push({ s: "returning", lu: w / 1000 }, { s: "docked", lu: (w + min) / 1000 }, { s: "cleaning", lu: (w + 4 * min) / 1000 });
+      }
+      out.push({ s: "returning", lu: (t + (mins - 2) * min) / 1000 }, { s: "docked", lu: (t + mins * min) / 1000 });
     }
     if (running) out.push({ s: "cleaning", lu: (now - 12 * min) / 1000 }, { s: running, lu: (now - 1 * min) / 1000 });
     return out;
@@ -91,6 +97,7 @@
     if (sensors) Object.assign(states, {
       "sensor.qrevo_battery": { state: String(battery), attributes: { device_class: "battery", unit_of_measurement: "%" } },
       "sensor.qrevo_status": { state: { docked: "charging", cleaning: "segment_cleaning", returning: "returning_home", error: "error" }[vacState] || vacState, attributes: {} },
+      "sensor.qrevo_last_clean_begin": { state: iso(now - day - 6 * hr), attributes: { device_class: "timestamp" } },
       "sensor.qrevo_last_clean_end": { state: iso(now - day - 6 * hr + 42 * min), attributes: { device_class: "timestamp" } },
       "sensor.qrevo_cleaning_time": { state: "720", attributes: { unit_of_measurement: "s" } },
       "sensor.qrevo_cleaning_area": { state: "8.4", attributes: { unit_of_measurement: "m²" } },
@@ -137,7 +144,7 @@
     el.hass = makeHass(hassOpts || {});
     document.getElementById(id).appendChild(el);
   }
-  mount("c1", { routines: ROUTINES });
+  mount("c1", { routines: ROUTINES }, { dark: false });
   mount("c2", { routines: ROUTINES, theme: "black", accent: "#37CF8D" },
         { vacState: "cleaning", running: "cleaning", kitchenNow: true, battery: 76, drying: 0 });
   mount("c3", { routines: ROUTINES, theme: "white", shape: "pill", accent: "#FF9800", show_history: true }, { dark: false });
@@ -150,7 +157,7 @@
       { name: "Bath", icon: "mdi:shower", action: "vacuum.send_command" },
     ],
   }, { vacState: "returning", running: "returning", battery: 18, drying: 0 });
-  mount("c5", { title: "Upstairs" }, { sensors: false, battery: 64 });
+  mount("c5", { title: "Upstairs", panel: "neutral" }, { sensors: false, battery: 64 });
   mount("c6", { routines: ROUTINES }, { vacState: "error", running: "error", battery: 40, drying: 0 });
 </script>
 </body>

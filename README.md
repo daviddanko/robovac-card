@@ -36,6 +36,7 @@ routines:
 | `theme`           | `auto`             | `auto` follows your HA theme (light or dark). Fixed looks: `black`, `white` |
 | `accent`          | `#4FC3F7`          | Accent color (any CSS color; the editor has a color picker)  |
 | `shape`           | `rounded`          | `rounded` or `pill`                                          |
+| `panel`           | `accent`           | Status panel in the accent color, or `neutral` (grey)        |
 | `routines`        | none               | Buttons on the first row (see below)                         |
 | `controls`        | Resume, Pause, Dock | Buttons on the second row; `[]` hides it                    |
 | `show_last_clean` | `true`             | "Last cleaning: Yesterday · Mop · 42 min"                    |

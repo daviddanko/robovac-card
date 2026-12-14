@@ -6,7 +6,7 @@
  * needed.
  * No build step: plain custom elements, single file.
  */
-const CARD_VERSION = "1.0.0";
+const CARD_VERSION = "1.0.1";
 
 const DEFAULTS = {
   theme: "auto",
@@ -16,6 +16,7 @@ const DEFAULTS = {
   show_last_clean: true,
   show_drying: true,
   show_history: false,
+  panel: "accent",
   hours_to_show: 168,
   max_items: 10,
 };
@@ -33,6 +34,7 @@ const DAY_MS = 86400000;
 // A routine button pressed this long before a run started counts as its mode.
 const PRESS_BEFORE_MS = 15 * 60e3;
 const PRESS_AFTER_MS = 2 * 60e3;
+const RESUME_GAP_MS = 20 * 60e3;
 
 /* ---------- themes (shared with door-history-card) ---------- */
 
@@ -59,6 +61,19 @@ function hexToRgb(hex) {
   let h = m[1];
   if (h.length === 3) h = [...h].map((c) => c + c).join("");
   return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+}
+
+// Is the theme dark? Read it from the text color the theme really uses (light
+// text = dark theme): HA's darkMode flag is false for many custom dark themes.
+function isDarkTheme(el, hass) {
+  const v = el ? getComputedStyle(el).getPropertyValue("--primary-text-color").trim() : "";
+  let rgb = hexToRgb(v);
+  if (!rgb) {
+    const m = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(v);
+    if (m) rgb = [m[1], m[2], m[3]].map(Number);
+  }
+  if (rgb) return 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] > 128;
+  return !!hass?.themes?.darkMode;
 }
 
 function rgbToHex(rgb) {
@@ -245,7 +260,23 @@ function analyzeRuns(states) {
     }
     prev = s;
   }
-  return { runs: runs.reverse(), runningSince: RUNNING.has(prev) ? start : null };
+  // Mopping robots go back to the dock mid-run to wash the mop (and some to
+  // recharge): a run that starts again within RESUME_GAP_MS is the same run.
+  const merged = [];
+  for (const r of runs) {
+    const p = merged[merged.length - 1];
+    if (p && r.start - p.end <= RESUME_GAP_MS) {
+      p.end = r.end;
+      p.seconds = (p.end - p.start) / 1000;
+    } else merged.push({ ...r });
+  }
+  let runningSince = RUNNING.has(prev) ? start : null;
+  const tail = merged[merged.length - 1];
+  if (runningSince !== null && tail && runningSince - tail.end <= RESUME_GAP_MS) {
+    runningSince = tail.start;
+    merged.pop();
+  }
+  return { runs: merged.reverse(), runningSince };
 }
 
 // The routine whose button was pressed just before `start`.
@@ -318,6 +349,8 @@ class RobovacCard extends HTMLElement {
         return `${s?.state}|${s?.attributes?.fan_speed}|${s?.attributes?.battery_level}`;
       }),
       hass.themes?.darkMode,
+      hass.themes?.theme,
+      isDarkTheme(this, hass),
       hass.locale?.language,
       hass.locale?.time_format,
       hass.locale?.time_zone,
@@ -441,7 +474,7 @@ class RobovacCard extends HTMLElement {
     const now = new Date();
 
     const theme = THEMES[c.theme] || THEMES.auto;
-    const dark = theme.dark ?? !!hass?.themes?.darkMode;
+    const dark = theme.dark ?? isDarkTheme(this, hass);
     const shape = SHAPES[c.shape] || SHAPES.rounded;
     const accent = escapeHtml(c.accent || DEFAULTS.accent);
     const rgb = hexToRgb(c.accent || DEFAULTS.accent);
@@ -474,9 +507,10 @@ class RobovacCard extends HTMLElement {
 
       // Last finished run: from history, else the integration's last clean sensors
       let last = this._runs[0] || null;
-      const endSt = S("last_clean_end");
-      const endT = Date.parse(endSt?.state);
-      if (Number.isFinite(endT) && (!last || endT - last.end > 5 * 60e3)) {
+      const endT = Date.parse(S("last_clean_end")?.state);
+      const startT0 = Date.parse(S("last_clean_start")?.state);
+      const sensorsWhole = Number.isFinite(endT) && Number.isFinite(startT0) && startT0 < endT;
+      if (Number.isFinite(endT) && (sensorsWhole || !last || endT - last.end > 5 * 60e3)) {
         const startT = Date.parse(S("last_clean_start")?.state);
         const ok = Number.isFinite(startT) && startT < endT;
         last = { start: ok ? startT : null, end: endT, seconds: ok ? (endT - startT) / 1000 : null };
@@ -511,7 +545,7 @@ class RobovacCard extends HTMLElement {
       }
       const batColor = battery != null && battery <= 20 ? "var(--error-color, #db4437)" : "#37cf8d";
       const panel = `
-        <div class="panel ${state === "error" ? "is-error" : ""}" data-more="${escapeHtml(c.entity)}">
+        <div class="panel ${c.panel === "neutral" ? "neutral" : ""} ${state === "error" ? "is-error" : ""}" data-more="${escapeHtml(c.entity)}">
           <div class="panel-text">
             <div class="label">${escapeHtml(label)}</div>
             <div class="big">${escapeHtml(big)}</div>
@@ -610,6 +644,9 @@ class RobovacCard extends HTMLElement {
         }
         .panel-text { flex: 1; min-width: 0; }
         .label { font-size: 13px; font-weight: 500; color: var(--accent-text); }
+        .panel.neutral { background: var(--soft); }
+        .neutral .label { color: var(--muted); }
+        .neutral .panel-icon { background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; }
         .is-error .label { color: var(--error-color, #db4437); }
         .big { font-size: 36px; font-weight: 500; line-height: 42px; font-variant-numeric: tabular-nums; }
         .sub { font-size: 13px; color: var(--muted); }
@@ -634,7 +671,8 @@ class RobovacCard extends HTMLElement {
         .btn.on { background: var(--tint); color: var(--accent-text); }
         .rows { padding-top: 0; }
         .row { display: flex; align-items: center; gap: 16px; height: 48px; padding: 0 20px; }
-        .row-icon { display: flex; color: var(--accent); --mdc-icon-size: 24px; }
+        .row-icon { display: flex; color: var(--muted); --mdc-icon-size: 24px; }
+        .history .row-icon { color: var(--accent); }
         .row-name { flex: 1; font-size: 15px; }
         .row-value { font-size: 15px; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .pill {
@@ -701,6 +739,18 @@ const EDITOR_SCHEMA = [
         },
       },
       { name: "accent", selector: { color_rgb: {} } },
+      {
+        name: "panel",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: [
+              { value: "accent", label: "Accent color" },
+              { value: "neutral", label: "Neutral" },
+            ],
+          },
+        },
+      },
     ],
   },
   {
@@ -742,6 +792,7 @@ const EDITOR_LABELS = {
   theme: "Theme",
   shape: "Shape",
   accent: "Accent color",
+  panel: "Status panel",
   show_last_clean: "Last cleaning",
   show_drying: "Mop drying (while drying)",
   show_fan_speed: "Fan speed (while cleaning)",
@@ -935,7 +986,7 @@ class RobovacCardEditor extends HTMLElement {
     add.innerHTML = `<ha-icon icon="mdi:plus"></ha-icon>Add button`;
     add.addEventListener("click", () => {
       const l = [...(key === "controls" && !Array.isArray(this._config.controls) ? DEFAULT_CONTROLS : this._config[key] || [])];
-      l.push(key === "routines" ? { name: "", icon: "mdi:robot-vacuum" } : { name: "", action: "vacuum.stop", icon: "mdi:stop-circle-outline" });
+      l.push(key === "routines" ? { name: "", icon: "mdi:robot-vacuum" } : { name: "", icon: "mdi:gesture-tap-button" });
       this._setList(key, l);
     });
     L.box.appendChild(add);
