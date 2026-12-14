@@ -2,6 +2,12 @@
 
 This project uses [semantic versioning](https://semver.org/). Each version is a git tag (`vX.Y.Z`) with a GitHub release, which is what HACS uses to offer updates.
 
+## 1.0.2
+
+- New theme `bubble` ("Match Bubble Card"): uses Bubble Card's background color (`--bubble-main-background-color`, else the theme's `secondary-background-color`), so the card matches Bubble Cards next to it.
+- Smart controls (`smart_controls`, on by default): the control row shows only what makes sense now. Docked: hidden when you have routines (else just Start). Cleaning: Pause and Dock. Paused: Resume and Dock. Returning: Resume and Pause. Buttons with other actions always show; set `smart_controls: false` for the old fixed row.
+- Last cleaning and mop drying moved into the status panel ("Last clean yesterday · Mop · 42 min" and a "Mop drying" chip), so the card is just header, panel and buttons.
+
 ## 1.0.1
 
 - Fix: with "follow HA theme", accent text looked dull on dark themes that don't tell HA they are dark (many custom themes). The card now checks the theme's real text color.

@@ -6,7 +6,7 @@
  * needed.
  * No build step: plain custom elements, single file.
  */
-const CARD_VERSION = "1.0.1";
+const CARD_VERSION = "1.0.2";
 
 const DEFAULTS = {
   theme: "auto",
@@ -17,6 +17,7 @@ const DEFAULTS = {
   show_drying: true,
   show_history: false,
   panel: "accent",
+  smart_controls: true,
   hours_to_show: 168,
   max_items: 10,
 };
@@ -41,6 +42,15 @@ const RESUME_GAP_MS = 20 * 60e3;
 const THEMES = {
   auto: {
     bg: "var(--ha-card-background, var(--card-background-color, #fff))",
+    text: "var(--primary-text-color, #212121)",
+    muted: "var(--secondary-text-color, #727272)",
+    soft: "color-mix(in srgb, var(--primary-text-color, #212121) 7%, transparent)",
+    line: "var(--divider-color, rgba(127, 127, 127, 0.2))",
+  },
+  // Bubble Card's background: its own variable, else the theme's secondary
+  // background (Bubble Card's default), so the card sits flush with them.
+  bubble: {
+    bg: "var(--bubble-main-background-color, var(--secondary-background-color, var(--ha-card-background, var(--card-background-color, #fff))))",
     text: "var(--primary-text-color, #212121)",
     muted: "var(--secondary-text-color, #727272)",
     soft: "color-mix(in srgb, var(--primary-text-color, #212121) 7%, transparent)",
@@ -537,12 +547,20 @@ class RobovacCard extends HTMLElement {
       } else {
         label = statusTxt;
         big = battTxt || statusTxt;
-        sub = last ? `Cleaned ${whenPhrase(new Date(last.end), f, now)}` : "";
-        const dockedTxt = stateText(hass, vac);
-        if (state === "docked" && label !== dockedTxt) {
-          sub = sub ? `${dockedTxt} · ${sub.charAt(0).toLowerCase()}${sub.slice(1)}` : dockedTxt;
+        // "Last clean yesterday · Mop · 1 hr 9 min"
+        if (c.show_last_clean !== false && last) {
+          sub = [`Last clean ${whenPhrase(new Date(last.end), f, now)}`, last.mode,
+            last.seconds != null ? formatShort(last.seconds, f.lang) : ""].filter(Boolean).join(" · ");
+        } else {
+          const dockedTxt = stateText(hass, vac);
+          sub = label !== dockedTxt ? dockedTxt : "";
         }
       }
+      // Mop drying: a chip in the panel, only while the dock is drying.
+      const dry = durationSeconds(S("drying"));
+      const chip = c.show_drying !== false && dry > 0 && !running
+        ? `<div class="chips"><span class="chip" data-more="${escapeHtml(rel.drying)}">${icon("mdi:heat-wave")}Mop drying · ${escapeHtml(formatShort(dry, f.lang))} left</span></div>`
+        : "";
       const batColor = battery != null && battery <= 20 ? "var(--error-color, #db4437)" : "#37cf8d";
       const panel = `
         <div class="panel ${c.panel === "neutral" ? "neutral" : ""} ${state === "error" ? "is-error" : ""}" data-more="${escapeHtml(c.entity)}">
@@ -550,6 +568,7 @@ class RobovacCard extends HTMLElement {
             <div class="label">${escapeHtml(label)}</div>
             <div class="big">${escapeHtml(big)}</div>
             ${sub ? `<div class="sub">${escapeHtml(sub)}</div>` : ""}
+            ${chip}
             ${battery != null ? `<div class="bar"><span style="width:${Math.max(0, Math.min(100, battery))}%;background:${batColor}"></span></div>` : ""}
           </div>
           <div class="panel-icon">${icon(vac.attributes?.icon || "mdi:robot-vacuum")}</div>
@@ -565,24 +584,27 @@ class RobovacCard extends HTMLElement {
       const button = (b, group, i) => {
         const on = group === "r" ? running && mode && b.name === mode : !!active[b.action];
         const ic = b.icon || (group === "r" ? "mdi:robot-vacuum" : "");
-        return `<button type="button" class="btn ${on ? "on" : ""}" data-btn="${group}${i}">${ic ? icon(ic) : ""}<span>${escapeHtml(b.name || "")}</span></button>`;
+        // The default "Resume" reads "Start" when there is nothing to resume.
+        const name = b.action === "vacuum.start" && b.name === "Resume" && (state === "docked" || state === "idle") ? "Start" : b.name;
+        return `<button type="button" class="btn ${on ? "on" : ""}" data-btn="${group}${i}">${ic ? icon(ic) : ""}<span>${escapeHtml(name || "")}</span></button>`;
       };
-      const row = (list, group) => {
-        if (!list.length) return "";
-        const cols = list.length === 4 ? 2 : Math.min(list.length, 3);
-        return `<div class="buttons" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${list.map((b, i) => button(b, group, i)).join("")}</div>`;
+      const row = (list, group, show = () => true) => {
+        const items = list.map((b, i) => ({ b, i })).filter(({ b }) => show(b));
+        if (!items.length) return "";
+        const cols = items.length === 4 ? 2 : Math.min(items.length, 3);
+        return `<div class="buttons" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${items.map(({ b, i }) => button(b, group, i)).join("")}</div>`;
       };
-
-      // Rows
-      const rows = [];
-      if (c.show_last_clean !== false && last) {
-        const parts = [dayName(new Date(last.end), f, now), last.mode, last.seconds != null ? formatShort(last.seconds, f.lang) : ""];
-        rows.push(`<div class="row"><span class="row-icon">${icon("mdi:clock-check-outline")}</span><span class="row-name">Last cleaning</span><span class="row-value">${escapeHtml(parts.filter(Boolean).join(" · "))}</span></div>`);
-      }
-      const dry = durationSeconds(S("drying"));
-      if (c.show_drying !== false && dry > 0 && !running) {
-        rows.push(`<div class="row" data-more="${escapeHtml(rel.drying)}"><span class="row-icon">${icon("mdi:heat-wave")}</span><span class="row-name">Mop drying</span><span class="pill">${escapeHtml(formatShort(dry, f.lang))} left</span></div>`);
-      }
+      // Smart controls: only the vacuum actions that make sense right now
+      // (docked: none if there are routines; cleaning: pause, dock; paused:
+      // resume, dock). Buttons with any other action always show.
+      const WHEN = {
+        "vacuum.start": ["paused", "idle", "error", "returning", ...(c.routines.length ? [] : ["docked"])],
+        "vacuum.pause": ["cleaning", "returning"],
+        "vacuum.return_to_base": ["cleaning", "paused", "idle", "error"],
+        "vacuum.stop": ["cleaning", "paused", "returning"],
+        "vacuum.locate": ["cleaning", "paused", "idle", "error", "returning", "docked"],
+      };
+      const showControl = (b) => c.smart_controls === false || !WHEN[b.action] || b.entity || WHEN[b.action].includes(state);
 
       // History
       let history = "";
@@ -613,8 +635,7 @@ class RobovacCard extends HTMLElement {
         <div class="header" data-more="${escapeHtml(c.entity)}"><div class="title">${escapeHtml(title)}</div>${fan ? `<div class="corner">${escapeHtml(fan)}</div>` : ""}</div>
         ${panel}
         ${row(c.routines, "r")}
-        ${row(c.controls, "c")}
-        ${rows.length ? `<div class="rows">${rows.join("")}</div>` : ""}
+        ${row(c.controls, "c", showControl)}
         ${history}`;
     }
 
@@ -650,6 +671,11 @@ class RobovacCard extends HTMLElement {
         .is-error .label { color: var(--error-color, #db4437); }
         .big { font-size: 36px; font-weight: 500; line-height: 42px; font-variant-numeric: tabular-nums; }
         .sub { font-size: 13px; color: var(--muted); }
+        .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+        .chip {
+          display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; border-radius: 999px;
+          font-size: 12px; font-weight: 500; background: color-mix(in srgb, currentColor 9%, transparent); --mdc-icon-size: 16px;
+        }
         .bar { margin-top: 10px; height: 4px; border-radius: 2px; background: var(--soft); overflow: hidden; }
         .bar span { display: block; height: 100%; }
         .panel-icon {
@@ -669,12 +695,9 @@ class RobovacCard extends HTMLElement {
         .btn:active { transform: scale(0.97); }
         .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         .btn.on { background: var(--tint); color: var(--accent-text); }
-        .rows { padding-top: 0; }
         .row { display: flex; align-items: center; gap: 16px; height: 48px; padding: 0 20px; }
         .row-icon { display: flex; color: var(--muted); --mdc-icon-size: 24px; }
         .history .row-icon { color: var(--accent); }
-        .row-name { flex: 1; font-size: 15px; }
-        .row-value { font-size: 15px; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .pill {
           flex: 0 0 auto; font-size: 13px; font-weight: 500; padding: 4px 10px; border-radius: 999px;
           color: var(--accent-text); background: var(--tint);
@@ -720,6 +743,7 @@ const EDITOR_SCHEMA = [
             mode: "dropdown",
             options: [
               { value: "auto", label: "Follow Home Assistant theme" },
+              { value: "bubble", label: "Match Bubble Card" },
               { value: "black", label: "Black" },
               { value: "white", label: "White" },
             ],
@@ -761,6 +785,7 @@ const EDITOR_SCHEMA = [
       { name: "show_drying", selector: { boolean: {} } },
       { name: "show_fan_speed", selector: { boolean: {} } },
       { name: "show_history", selector: { boolean: {} } },
+      { name: "smart_controls", selector: { boolean: {} } },
     ],
   },
   {
@@ -797,6 +822,7 @@ const EDITOR_LABELS = {
   show_drying: "Mop drying (while drying)",
   show_fan_speed: "Fan speed (while cleaning)",
   show_history: "Cleaning history",
+  smart_controls: "Smart controls (only what makes sense now)",
   hours_to_show: "History: look back",
   max_items: "History: max runs",
   battery_entity: "Battery sensor (found automatically)",

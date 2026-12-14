@@ -33,14 +33,15 @@ routines:
 |-------------------|--------------------|--------------------------------------------------------------|
 | `entity`          | **required**       | The `vacuum` entity                                          |
 | `title`           | the vacuum's name  | Card header                                                  |
-| `theme`           | `auto`             | `auto` follows your HA theme (light or dark). Fixed looks: `black`, `white` |
+| `theme`           | `auto`             | `auto` follows your HA theme (light or dark). `bubble` uses Bubble Card's background so it sits flush with Bubble Cards. Fixed looks: `black`, `white` |
 | `accent`          | `#4FC3F7`          | Accent color (any CSS color; the editor has a color picker)  |
 | `shape`           | `rounded`          | `rounded` or `pill`                                          |
 | `panel`           | `accent`           | Status panel in the accent color, or `neutral` (grey)        |
 | `routines`        | none               | Buttons on the first row (see below)                         |
 | `controls`        | Resume, Pause, Dock | Buttons on the second row; `[]` hides it                    |
-| `show_last_clean` | `true`             | "Last cleaning: Yesterday · Mop · 42 min"                    |
-| `show_drying`     | `true`             | Mop drying time left, only while the dock is drying          |
+| `smart_controls`  | `true`             | Show only the controls that make sense now: none while docked (if you have routines), Pause and Dock while cleaning, Resume and Dock while paused. Buttons with other actions always show |
+| `show_last_clean` | `true`             | "Last clean yesterday · Mop · 42 min" in the status panel    |
+| `show_drying`     | `true`             | Mop drying time left in the status panel, only while drying  |
 | `show_fan_speed`  | `true`             | Fan speed in the header while cleaning                       |
 | `show_history`    | `false`            | Recent cleanings grouped by day                              |
 | `hours_to_show`   | `168`              | How far back the history looks                               |
