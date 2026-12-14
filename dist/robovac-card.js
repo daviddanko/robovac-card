@@ -6,7 +6,10 @@
  * needed.
  * No build step: plain custom elements, single file.
  */
-const CARD_VERSION = "1.0.3";
+(() => {
+// Everything lives in this function's scope, so the card can't clash with other
+// cards on the page even when it is loaded as a plain script, not a module.
+const CARD_VERSION = "1.0.4";
 
 const DEFAULTS = {
   theme: "auto",
@@ -16,7 +19,10 @@ const DEFAULTS = {
   show_last_clean: true,
   show_drying: true,
   show_history: false,
-  panel: "accent",
+  // icons: grey surfaces, accent colour on icons. minimal: grey everywhere.
+  // full: accent colour on the panel and pills too (the 1.0.0 look).
+  colors: "icons",
+  show_alerts: false,
   smart_controls: true,
   hours_to_show: 168,
   max_items: 10,
@@ -26,6 +32,17 @@ const DEFAULT_CONTROLS = [
   { name: "Resume", icon: "mdi:play-circle-outline", action: "vacuum.start" },
   { name: "Pause", icon: "mdi:pause-circle-outline", action: "vacuum.pause" },
   { name: "Dock", icon: "mdi:home-import-outline", action: "vacuum.return_to_base" },
+];
+
+// Sensor states that mean "nothing wrong".
+const OK_STATES = new Set(["", "ok", "none", "no_error", "unknown", "unavailable", "0"]);
+
+// Consumables: hours left at which they show as an alert.
+const WEAR = [
+  ["main_brush", "Main brush", 10],
+  ["side_brush", "Side brush", 10],
+  ["filter", "Filter", 10],
+  ["sensors", "Sensors", 3],
 ];
 
 // Vacuum states in which a cleaning run is under way.
@@ -226,12 +243,14 @@ function findRelated(hass, vacuumId) {
   const reg = hass?.entities || {};
   const device = reg[vacuumId]?.device_id;
   const base = vacuumId.split(".")[1] || "";
-  const sensors = Object.keys(states).filter((id) => id.startsWith("sensor."));
-  const find = (keys, anywhere = false, test = null) => {
+  const byDomain = {};
+  const ids = (domain) => (byDomain[domain] ??= Object.keys(states).filter((id) => id.startsWith(domain + ".")));
+  const find = (keys, anywhere = false, test = null, domain = "sensor") => {
+    const sensors = ids(domain);
     const match = (id) => keys.includes(reg[id]?.translation_key) || (test && test(states[id]));
     let hit = device && sensors.find((id) => reg[id]?.device_id === device && match(id));
     if (hit) return hit;
-    hit = keys.map((k) => `sensor.${base}_${k}`).find((id) => states[id]);
+    hit = keys.map((k) => `${domain}.${base}_${k}`).find((id) => states[id]);
     if (hit) return hit;
     if (!anywhere) return undefined;
     const all = sensors.filter((id) => match(id) || keys.some((k) => id.endsWith("_" + k)));
@@ -245,6 +264,14 @@ function findRelated(hass, vacuumId) {
     cleaning_time: find(["cleaning_time"]),
     cleaning_area: find(["cleaning_area"]),
     drying: find(["mop_drying_remaining_time", "dock_mop_drying_remaining_time"], true),
+    vacuum_error: find(["vacuum_error"]),
+    // Maintenance and dock alerts (shown with show_alerts)
+    main_brush: find(["main_brush_time_left"]),
+    side_brush: find(["side_brush_time_left"]),
+    filter: find(["filter_time_left"]),
+    sensors: find(["sensor_time_left"]),
+    dock_error: find(["dock_error"], true),
+    water_shortage: find(["water_shortage"], false, null, "binary_sensor"),
   };
 }
 
@@ -535,6 +562,9 @@ class RobovacCard extends HTMLElement {
     const accent = escapeHtml(c.accent || DEFAULTS.accent);
     const rgb = hexToRgb(c.accent || DEFAULTS.accent);
     const onAccent = rgb && 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] < 150 ? "#ffffff" : "#1c1d21";
+    const colors = ["icons", "minimal", "full"].includes(c.colors) ? c.colors : DEFAULTS.colors;
+    // The panel is grey unless asked for (`panel: accent`) or in the full colour style.
+    const neutralPanel = c.panel ? c.panel === "neutral" : colors !== "full";
     const icon = (name) => `<ha-icon icon="${escapeHtml(name)}"></ha-icon>`;
     const title = c.title ?? vac?.attributes?.friendly_name ?? c.entity;
 
@@ -581,8 +611,11 @@ class RobovacCard extends HTMLElement {
       let big;
       let sub;
       if (state === "error") {
-        label = statusTxt || "Error";
-        big = "Error";
+        // What the robot reports, e.g. "Main brush jammed", else "Error".
+        const errSt = S("vacuum_error");
+        const errTxt = errSt && !OK_STATES.has(String(errSt.state).toLowerCase()) ? stateText(hass, errSt) : "";
+        label = "Error";
+        big = errTxt || (statusTxt && statusTxt !== "Error" ? statusTxt : "Error");
         sub = battTxt ? `Battery ${battTxt}` : "";
       } else if (running) {
         const what = { cleaning: "Cleaning", paused: "Paused", returning: "Returning to dock" }[state];
@@ -604,15 +637,31 @@ class RobovacCard extends HTMLElement {
       }
       // Mop drying: a chip in the panel, only while the dock is drying.
       const dry = durationSeconds(S("drying"));
-      const chip = c.show_drying !== false && dry > 0 && !running
-        ? `<div class="chips"><span class="chip" data-more="${escapeHtml(rel.drying)}">${icon("mdi:heat-wave")}Mop drying · ${escapeHtml(formatShort(dry, f.lang))} left</span></div>`
-        : "";
+      const chips = [];
+      if (c.show_drying !== false && dry > 0 && !running) {
+        chips.push(`<span class="chip" data-more="${escapeHtml(rel.drying)}">${icon("mdi:heat-wave")}Mop drying · ${escapeHtml(formatShort(dry, f.lang))} left</span>`);
+      }
+      // Alerts (opt-in): worn consumables, dock problems, empty water tank.
+      if (c.show_alerts) {
+        const warn = (id, ic, text) => chips.push(`<span class="chip warn" data-more="${escapeHtml(id)}">${icon(ic)}${escapeHtml(text)}</span>`);
+        for (const [key, name, hours] of WEAR) {
+          const left = durationSeconds(S(key));
+          if (left == null || left > hours * 3600) continue;
+          warn(rel[key], "mdi:wrench-outline", left <= 0 ? `${name} · replace` : `${name} · ${formatShort(left, f.lang)} left`);
+        }
+        const dockErr = S("dock_error");
+        if (dockErr && !OK_STATES.has(String(dockErr.state).toLowerCase())) {
+          warn(rel.dock_error, "mdi:alert-circle-outline", `Dock · ${stateText(hass, dockErr)}`);
+        }
+        if (S("water_shortage")?.state === "on") warn(rel.water_shortage, "mdi:water-off-outline", "Water tank empty");
+      }
+      const chip = chips.length ? `<div class="chips">${chips.join("")}</div>` : "";
       const batColor = battery != null && battery <= 20 ? "var(--error-color, #db4437)" : "#37cf8d";
       const panel = `
-        <div class="panel ${c.panel === "neutral" ? "neutral" : ""} ${state === "error" ? "is-error" : ""}" data-more="${escapeHtml(c.entity)}">
+        <div class="panel ${neutralPanel ? "neutral" : ""} ${state === "error" ? "is-error" : ""}" data-more="${escapeHtml(c.entity)}">
           <div class="panel-text">
             <div class="label">${escapeHtml(label)}</div>
-            <div class="big">${escapeHtml(big)}</div>
+            <div class="big ${String(big).length > 10 ? "long" : ""}">${escapeHtml(big)}</div>
             ${sub ? `<div class="sub">${escapeHtml(sub)}</div>` : ""}
             ${chip}
             ${battery != null ? `<div class="bar"><span style="width:${Math.max(0, Math.min(100, battery))}%;background:${batColor}"></span></div>` : ""}
@@ -716,12 +765,14 @@ class RobovacCard extends HTMLElement {
         .neutral .panel-icon { background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; }
         .is-error .label { color: var(--error-color, #db4437); }
         .big { font-size: 36px; font-weight: 500; line-height: 42px; font-variant-numeric: tabular-nums; }
+        .big.long { font-size: 24px; line-height: 30px; margin: 4px 0 2px; }
         .sub { font-size: 13px; color: var(--muted); }
         .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
         .chip {
           display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; border-radius: 999px;
           font-size: 12px; font-weight: 500; background: color-mix(in srgb, currentColor 9%, transparent); --mdc-icon-size: 16px;
         }
+        .chip.warn { color: var(--warning-color, #ffa600); background: color-mix(in srgb, var(--warning-color, #ffa600) 14%, transparent); }
         .bar { margin-top: 10px; height: 4px; border-radius: 2px; background: var(--soft); overflow: hidden; }
         .bar span { display: block; height: 100%; }
         .panel-icon {
@@ -754,9 +805,14 @@ class RobovacCard extends HTMLElement {
         .arrow { margin: 0 6px; color: var(--muted); }
         .mode { margin-left: 8px; font-size: 13px; color: var(--muted); }
         .empty { padding: 20px 0 12px; color: var(--muted); text-align: center; }
-        .warn { color: var(--error-color, #db4437); }
+        .empty.warn { color: var(--error-color, #db4437); }
+        /* colour styles */
+        .c-icons .neutral .panel-icon, .c-icons .btn:not(.on) ha-icon, .c-icons .chip:not(.warn) ha-icon { color: var(--accent); }
+        .c-icons .day, .c-minimal .day { color: var(--muted); }
+        .c-icons .pill, .c-minimal .pill { color: inherit; background: var(--soft); }
+        .c-minimal .history .row-icon { color: var(--muted); }
       </style>
-      <ha-card>${main}</ha-card>`;
+      <ha-card class="c-${colors}">${main}</ha-card>`;
 
     this._trimButtonIcons();
     for (const el of this.shadowRoot.querySelectorAll("[data-btn]")) {
@@ -811,13 +867,14 @@ const EDITOR_SCHEMA = [
       },
       { name: "accent", selector: { color_rgb: {} } },
       {
-        name: "panel",
+        name: "colors",
         selector: {
           select: {
             mode: "dropdown",
             options: [
-              { value: "accent", label: "Accent color" },
-              { value: "neutral", label: "Neutral" },
+              { value: "icons", label: "Accent on icons" },
+              { value: "minimal", label: "Minimal (grey)" },
+              { value: "full", label: "Full accent" },
             ],
           },
         },
@@ -833,6 +890,7 @@ const EDITOR_SCHEMA = [
       { name: "show_fan_speed", selector: { boolean: {} } },
       { name: "show_history", selector: { boolean: {} } },
       { name: "smart_controls", selector: { boolean: {} } },
+      { name: "show_alerts", selector: { boolean: {} } },
     ],
   },
   {
@@ -864,12 +922,13 @@ const EDITOR_LABELS = {
   theme: "Theme",
   shape: "Shape",
   accent: "Accent color",
-  panel: "Status panel",
+  colors: "Colour style",
   show_last_clean: "Last cleaning",
   show_drying: "Mop drying (while drying)",
   show_fan_speed: "Fan speed (while cleaning)",
   show_history: "Cleaning history",
   smart_controls: "Smart controls (only what makes sense now)",
+  show_alerts: "Maintenance and dock alerts",
   hours_to_show: "History: look back",
   max_items: "History: max runs",
   battery_entity: "Battery sensor (found automatically)",
@@ -1091,3 +1150,4 @@ if (!window.customCards.some((c) => c.type === "robovac-card")) {
 }
 
 console.info(`%c ROBOVAC-CARD %c v${CARD_VERSION} `, "color:#1c1d21;background:#4FC3F7;font-weight:700", "color:#4FC3F7;background:#1c1d21");
+})();

@@ -2,6 +2,13 @@
 
 This project uses [semantic versioning](https://semver.org/). Each version is a git tag (`vX.Y.Z`) with a GitHub release, which is what HACS uses to offer updates.
 
+## 1.0.4
+
+- **Colour styles** (`colors`, shared with door-history-card): `icons` (new default) keeps surfaces and text grey and puts the accent colour on icons; `minimal` is grey everywhere; `full` is the previous look. `panel: accent` / `panel: neutral` still override the status panel.
+- **Alerts** (`show_alerts: true`, off by default): chips in the status panel when a consumable is nearly worn out (main brush, side brush, filter, sensors), the dock reports a problem, or the robot's water tank is empty. Sensors are found automatically.
+- **Error text:** on an error the status panel shows what the robot reports ("Main brush jammed") instead of just "Error".
+- The card's code now runs in its own scope, so it can't clash with other cards when loaded as a plain script instead of a module.
+
 ## 1.0.3
 
 - Button icons and labels are optically centred: icons with empty space at their sides (like the water drop) no longer push the label off centre.

@@ -36,9 +36,10 @@ routines:
 | `theme`           | `auto`             | `auto` follows your HA theme (light or dark). `bubble` uses Bubble Card's background so it sits flush with Bubble Cards. Fixed looks: `black`, `white` |
 | `accent`          | `#4FC3F7`          | Accent color (any CSS color; the editor has a color picker)  |
 | `shape`           | `rounded`          | `rounded` or `pill`                                          |
-| `panel`           | `accent`           | Status panel in the accent color, or `neutral` (grey)        |
+| `colors`          | `icons`            | `icons`: grey surfaces, the accent color on icons. `minimal`: grey everywhere. `full`: accent-colored status panel and pills |
 | `routines`        | none               | Buttons on the first row (see below)                         |
 | `controls`        | Resume, Pause, Dock | Buttons on the second row; `[]` hides it                    |
+| `show_alerts`     | `false`            | Chips in the status panel when the filter, brushes or sensors need replacing soon, the dock reports a problem (e.g. water tank empty) or the robot is out of water |
 | `smart_controls`  | `true`             | Show only the controls that make sense now: none while docked (if you have routines), Pause and Dock while cleaning, Resume and Dock while paused. Buttons with other actions always show |
 | `show_last_clean` | `true`             | "Last clean yesterday · Mop · 42 min" in the status panel    |
 | `show_drying`     | `true`             | Mop drying time left in the status panel, only while drying  |
@@ -58,6 +59,8 @@ The last routine **button** pressed (by its `entity`) is shown as the current mo
 
 ### Sensors
 
-Many integrations (Roborock, for example) put battery, status, last clean, cleaning time and area, and the dock's mop drying time in separate sensors. The card finds them on its own. If it picks the wrong one, set it yourself: `battery_entity`, `status_entity`, `last_clean_end_entity`, `cleaning_time_entity`, `cleaning_area_entity`, `drying_entity`. Without any of them the card still works from the vacuum entity and its history.
+Many integrations (Roborock, for example) put battery, status, errors, last clean, cleaning time and area, the dock's mop drying time and maintenance in separate sensors. The card finds them on its own. If it picks the wrong one, set it yourself: `battery_entity`, `status_entity`, `vacuum_error_entity`, `last_clean_end_entity`, `cleaning_time_entity`, `cleaning_area_entity`, `drying_entity`, `main_brush_entity`, `side_brush_entity`, `filter_entity`, `sensors_entity`, `dock_error_entity`, `water_shortage_entity`.
+
+When the robot reports an error, the status panel shows its message, for example "Main brush jammed". Without any of them the card still works from the vacuum entity and its history.
 
 Tap the header or the status panel for the vacuum's details. To preview the card without Home Assistant, open `preview.html` in a browser.
