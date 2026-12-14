@@ -6,7 +6,7 @@
  * needed.
  * No build step: plain custom elements, single file.
  */
-const CARD_VERSION = "1.0.2";
+const CARD_VERSION = "1.0.3";
 
 const DEFAULTS = {
   theme: "auto",
@@ -441,6 +441,52 @@ class RobovacCard extends HTMLElement {
     return { columns: 6, min_columns: 4, rows: "auto" };
   }
 
+  /*
+   * Optical centering: many icons (a water drop, say) have empty space on
+   * their sides inside the 24×24 box, which pushes icon + label off centre.
+   * Measure each button icon's drawn shape and cancel that space with
+   * negative margins. Icons load asynchronously, so retry a few times.
+   */
+  _trimButtonIcons() {
+    const token = (this._trimToken = (this._trimToken || 0) + 1);
+    let tries = 0;
+    const run = () => {
+      if (token !== this._trimToken) return;
+      let pending = false;
+      for (const hi of this.shadowRoot.querySelectorAll(".btn ha-icon")) {
+        if (hi.dataset.trimmed) continue;
+        const svgIcon = hi.shadowRoot?.querySelector("ha-svg-icon");
+        const path = svgIcon?.shadowRoot?.querySelector("path") || hi.shadowRoot?.querySelector("path") || hi.querySelector("path");
+        const svg = path?.ownerSVGElement;
+        let box = null;
+        try {
+          box = path?.getBBox();
+        } catch (_) {
+          box = null;
+        }
+        if (!svg || !box || !box.width) {
+          pending = true;
+          continue;
+        }
+        const vb = svg.viewBox?.baseVal;
+        const vbX = vb?.width ? vb.x : 0;
+        const vbW = vb?.width || 24;
+        const k = hi.getBoundingClientRect().width / vbW;
+        if (!k) {
+          pending = true;
+          continue;
+        }
+        const left = Math.max(0, box.x - vbX);
+        const right = Math.max(0, vbX + vbW - (box.x + box.width));
+        hi.style.marginLeft = `${(-left * k).toFixed(2)}px`;
+        hi.style.marginRight = `${(-right * k).toFixed(2)}px`;
+        hi.dataset.trimmed = "1";
+      }
+      if (pending && ++tries < 30) setTimeout(run, 100);
+    };
+    requestAnimationFrame(run);
+  }
+
   _moreInfo(entityId) {
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
   }
@@ -685,7 +731,7 @@ class RobovacCard extends HTMLElement {
         .buttons { display: grid; gap: 8px; padding: 0 14px 8px; }
         .btn {
           min-width: 0; height: 48px; border: 0; border-radius: ${shape.button}; padding: 0 8px;
-          display: flex; align-items: center; justify-content: center; gap: 8px;
+          display: flex; align-items: center; justify-content: center; gap: 10px;
           background: var(--soft); color: inherit; font: inherit; font-size: 14px; font-weight: 500;
           cursor: pointer; --mdc-icon-size: 20px; transition: filter 0.15s, transform 0.1s;
           -webkit-tap-highlight-color: transparent;
@@ -712,6 +758,7 @@ class RobovacCard extends HTMLElement {
       </style>
       <ha-card>${main}</ha-card>`;
 
+    this._trimButtonIcons();
     for (const el of this.shadowRoot.querySelectorAll("[data-btn]")) {
       const id = el.dataset.btn;
       const list = id[0] === "r" ? c.routines : c.controls;
