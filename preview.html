@@ -23,7 +23,7 @@
   <div><p class="label">Four room buttons, no controls · returning</p><div id="c4"></div></div>
   <div><p class="label">A plain vacuum: no extra sensors, no routines · panel: neutral</p><div id="c5"></div></div>
   <div><p class="label">Error</p><div id="c6"></div></div>
-  <div><p class="label">Graphite theme next to Bubble Card · theme: bubble (docked · paused · show_alerts)</p><div style="padding: 16px; border-radius: 16px; background: #101215; display: flex; flex-direction: column; gap: 12px; --primary-text-color: rgb(228,228,231); --secondary-text-color: rgb(138,140,153); --secondary-background-color: rgb(28,29,33); --card-background-color: rgb(35,36,43); --ha-card-background: rgb(35,36,43); --ha-card-border-radius: 20px; font-family: -apple-system, system-ui, sans-serif"><div style="height: 56px; border-radius: 32px; background: rgb(28,29,33); display: flex; align-items: center; gap: 12px; padding: 0 8px; color: rgb(228,228,231); font-weight: 600; font-size: 15px"><span style="width: 40px; height: 40px; border-radius: 50%; background: rgb(35,36,43)"></span>A Bubble Card row</div><div id="c7"></div><div id="c8"></div><div id="c9"></div></div></div>
+  <div><p class="label">Graphite theme next to Bubble Card · theme: bubble, show_title: false (docked · paused · show_alerts)</p><div style="padding: 16px; border-radius: 16px; background: #101215; display: flex; flex-direction: column; gap: 12px; --primary-text-color: rgb(228,228,231); --secondary-text-color: rgb(138,140,153); --secondary-background-color: rgb(28,29,33); --card-background-color: rgb(35,36,43); --ha-card-background: rgb(35,36,43); --ha-card-border-radius: 20px; font-family: -apple-system, system-ui, sans-serif"><div style="height: 56px; border-radius: 32px; background: rgb(28,29,33); display: flex; align-items: center; gap: 12px; padding: 0 8px; color: rgb(228,228,231); font-weight: 600; font-size: 15px"><span style="width: 40px; height: 40px; border-radius: 50%; background: rgb(35,36,43)"></span>A Bubble Card row</div><div id="c7"></div><div id="c8"></div><div id="c9"></div></div></div>
 </div>
 
 <script>
@@ -166,10 +166,10 @@
     ],
   }, { vacState: "returning", running: "returning", battery: 18, drying: 0 });
   mount("c5", { title: "Upstairs", panel: "neutral" }, { sensors: false, battery: 64 });
-  mount("c9", { routines: ROUTINES, theme: "bubble", show_alerts: true }, { dark: false, dockError: "water_empty", filterLeft: 6, drying: 0 });
-  mount("c8", { routines: ROUTINES, theme: "bubble" }, { vacState: "paused", running: "paused", kitchenNow: true, battery: 70, drying: 0, dark: false });
+  mount("c9", { routines: ROUTINES, theme: "bubble", show_alerts: true, show_title: false }, { dark: false, dockError: "water_empty", filterLeft: 6, drying: 0 });
+  mount("c8", { routines: ROUTINES, theme: "bubble", show_title: false }, { vacState: "paused", running: "paused", kitchenNow: true, battery: 70, drying: 0, dark: false });
   mount("c6", { routines: ROUTINES }, { vacState: "error", running: "error", battery: 40, drying: 0 });
-  mount("c7", { routines: ROUTINES, theme: "bubble" }, { dark: false });
+  mount("c7", { routines: ROUTINES, theme: "bubble", show_title: false }, { dark: false });
 </script>
 </body>
 </html>

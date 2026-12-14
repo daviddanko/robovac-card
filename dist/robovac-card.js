@@ -9,12 +9,13 @@
 (() => {
 // Everything lives in this function's scope, so the card can't clash with other
 // cards on the page even when it is loaded as a plain script, not a module.
-const CARD_VERSION = "1.0.5";
+const CARD_VERSION = "1.0.6";
 
 const DEFAULTS = {
   theme: "auto",
   shape: "rounded",
   accent: "#4FC3F7",
+  show_title: true,
   show_fan_speed: true,
   show_last_clean: true,
   show_drying: true,
@@ -569,6 +570,8 @@ class RobovacCard extends HTMLElement {
     const title = c.title ?? vac?.attributes?.friendly_name ?? c.entity;
 
     let main;
+    // `show_title: false` drops the header; the card gets top padding instead.
+    const noTitle = c.show_title === false;
     if (!vac) {
       main = `<div class="empty warn">Entity not found: ${escapeHtml(c.entity)}</div>`;
     } else {
@@ -603,6 +606,11 @@ class RobovacCard extends HTMLElement {
         last.mode = ok ? modeAt(presses, startT) : "";
       }
 
+      // Fan speed sits in the header's corner, or in the panel label
+      // ("Cleaning · Kitchen · Turbo") when `show_title: false` drops the header.
+      const fan = c.show_fan_speed !== false && running && vac.attributes?.fan_speed
+        ? fanText(hass, vac) : "";
+
       // Panel
       const status = S("status");
       const statusTxt = status ? stateText(hass, status) : stateText(hass, vac);
@@ -619,7 +627,7 @@ class RobovacCard extends HTMLElement {
         sub = battTxt ? `Battery ${battTxt}` : "";
       } else if (running) {
         const what = { cleaning: "Cleaning", paused: "Paused", returning: "Returning to dock" }[state];
-        label = mode && state !== "returning" ? `${what} · ${mode}` : what;
+        label = [what, state !== "returning" && mode, noTitle && fan].filter(Boolean).join(" · ");
         big = elapsed != null ? formatShort(elapsed, f.lang) : statusTxt;
         sub = [area && (state === "returning" ? `${area} cleaned` : `${area} so far`), battTxt && `battery ${battTxt}`]
           .filter(Boolean).join(" · ");
@@ -724,10 +732,8 @@ class RobovacCard extends HTMLElement {
         history = `<div class="history">${history}</div>`;
       }
 
-      const fan = c.show_fan_speed !== false && running && vac.attributes?.fan_speed
-        ? fanText(hass, vac) : "";
       main = `
-        <div class="header" data-more="${escapeHtml(c.entity)}"><div class="title">${escapeHtml(title)}</div>${fan ? `<div class="corner">${escapeHtml(fan)}</div>` : ""}</div>
+        ${noTitle ? "" : `<div class="header" data-more="${escapeHtml(c.entity)}"><div class="title">${escapeHtml(title)}</div>${fan ? `<div class="corner">${escapeHtml(fan)}</div>` : ""}</div>`}
         ${panel}
         ${row(c.routines, "r")}
         ${row(c.controls, "c", showControl)}
@@ -754,6 +760,7 @@ class RobovacCard extends HTMLElement {
         .header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 18px 20px 12px; }
         .title { font-size: 22px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .corner { font-size: 13px; color: var(--muted); white-space: nowrap; }
+        .no-title { padding-top: 14px; }
         .panel {
           margin: 0 14px 12px; padding: 16px 18px; border-radius: ${shape.panel};
           background: var(--tint); display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
@@ -813,7 +820,7 @@ class RobovacCard extends HTMLElement {
         .c-icons .pill, .c-minimal .pill { color: inherit; background: var(--soft); }
         .c-minimal .history .row-icon { color: var(--muted); }
       </style>
-      <ha-card class="c-${colors}">${main}</ha-card>`;
+      <ha-card class="${noTitle ? "no-title " : ""}c-${colors}">${main}</ha-card>`;
 
     this._trimButtonIcons();
     for (const el of this.shadowRoot.querySelectorAll("[data-btn]")) {
@@ -886,6 +893,7 @@ const EDITOR_SCHEMA = [
     type: "grid",
     name: "",
     schema: [
+      { name: "show_title", selector: { boolean: {} } },
       { name: "show_last_clean", selector: { boolean: {} } },
       { name: "show_drying", selector: { boolean: {} } },
       { name: "show_fan_speed", selector: { boolean: {} } },
@@ -924,6 +932,7 @@ const EDITOR_LABELS = {
   shape: "Shape",
   accent: "Accent color",
   colors: "Colour style",
+  show_title: "Title",
   show_last_clean: "Last cleaning",
   show_drying: "Mop drying (while drying)",
   show_fan_speed: "Fan speed (while cleaning)",

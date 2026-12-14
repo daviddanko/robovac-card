@@ -43,7 +43,8 @@ routines:
 | `smart_controls`  | `true`             | Show only the controls that make sense now: none while docked (if you have routines), Pause and Dock while cleaning, Resume and Dock while paused. Buttons with other actions always show |
 | `show_last_clean` | `true`             | "Last clean yesterday · Mop · 42 min" in the status panel    |
 | `show_drying`     | `true`             | Mop drying time left in the status panel, only while drying  |
-| `show_fan_speed`  | `true`             | Fan speed in the header while cleaning                       |
+| `show_title`      | `true`             | Card header with the title. With `false` the card starts with the status panel, and the fan speed moves into the panel label |
+| `show_fan_speed`  | `true`             | Fan speed while cleaning (in the header, or the panel label without a title) |
 | `show_history`    | `false`            | Recent cleanings grouped by day                              |
 | `hours_to_show`   | `168`              | How far back the history looks                               |
 | `max_items`       | `10`               | Most cleanings in the history                                |

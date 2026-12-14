@@ -2,6 +2,10 @@
 
 This project uses [semantic versioning](https://semver.org/). Each version is a git tag (`vX.Y.Z`) with a GitHub release, which is what HACS uses to offer updates.
 
+## 1.0.6
+
+- New `show_title` option (on by default): set `show_title: false` to drop the card header. The card then starts with the status panel, and the fan speed moves into the panel label ("Cleaning · Kitchen · Turbo").
+
 ## 1.0.5
 
 - The battery bar now runs the full width of the status panel, under the icon too, and its empty part shows as a track, so a full battery looks full and a partly charged one is easy to read.
