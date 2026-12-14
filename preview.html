@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>robovac-card preview</title>
+<style>
+  body { margin: 0; padding: 24px; background: #111111; font-family: Roboto, "Segoe UI", system-ui, sans-serif;
+         color: #e1e1e1; --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b;
+         --card-background-color: #1c1c1c; --divider-color: rgba(255,255,255,0.12); }
+  h1 { font-size: 16px; font-weight: 500; color: #9b9b9b; margin: 0 0 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 400px)); gap: 16px; align-items: start; }
+  .label { font-size: 12px; color: #777; margin: 0 0 6px 4px; }
+  .light { padding: 16px; border-radius: 16px; background: #f4f5f7; }
+</style>
+</head>
+<body>
+<h1>robovac-card — preview with sample data (not Home Assistant)</h1>
+<div class="grid">
+  <div><p class="label">Docked, mop drying (follows HA dark theme)</p><div id="c1"></div></div>
+  <div><p class="label">Cleaning the kitchen · theme: black, accent green</p><div id="c2"></div></div>
+  <div><p class="label">theme: white, shape: pill, accent orange, show_history</p><div class="light" id="c3"></div></div>
+  <div><p class="label">Four room buttons, no controls · returning</p><div id="c4"></div></div>
+  <div><p class="label">A plain vacuum: no extra sensors, no routines</p><div id="c5"></div></div>
+  <div><p class="label">Error</p><div id="c6"></div></div>
+</div>
+
+<script>
+  // Stand-ins for HA's built-in elements so the card renders outside HA.
+  const PATHS = {
+    "mdi:robot-vacuum": "M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17M12 7a2 2 0 1 0 0 4a2 2 0 1 0 0-4M8 15h8",
+    "mdi:water-outline": "M12 3.5c3 4 6 7.3 6 10.8a6 6 0 0 1-12 0c0-3.5 3-6.8 6-10.8z",
+    "mdi:silverware-fork-knife": "M7 3v18M4.5 3v5a2.5 2.5 0 0 0 5 0V3M17 21V3c-2 1.5-3 4.5-3 8h3",
+    "mdi:sofa-outline": "M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3M3 11h18v6H3zM5 17v2M19 17v2",
+    "mdi:bed-outline": "M3 19V6M3 14h18v5M21 14v-2a3 3 0 0 0-3-3h-7v5",
+    "mdi:shower": "M4 12h16v3a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM6 12V6a2 2 0 0 1 4 0",
+    "mdi:play-circle-outline": "M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17M10.2 8.8v6.4l5-3.2z",
+    "mdi:pause-circle-outline": "M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17M10 9v6M14 9v6",
+    "mdi:home-import-outline": "M4 11l8-6.5 8 6.5M6 9.5V20h12V9.5M9 14.5h6M12.5 12l2.5 2.5-2.5 2.5",
+    "mdi:clock-check-outline": "M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17M12 7.5V12l3 2",
+    "mdi:heat-wave": "M8 4c-1.8 2 1.8 4 0 6s1.8 4 0 6M12 4c-1.8 2 1.8 4 0 6s1.8 4 0 6M16 4c-1.8 2 1.8 4 0 6s1.8 4 0 6M5 20h14",
+  };
+  customElements.define("ha-icon", class extends HTMLElement {
+    connectedCallback() {
+      this.style.display = "inline-flex";
+      const size = getComputedStyle(this).getPropertyValue("--mdc-icon-size").trim() || "24px";
+      const d = PATHS[this.getAttribute("icon")] || PATHS["mdi:robot-vacuum"];
+      this.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+    }
+  });
+  customElements.define("ha-card", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML =
+        `<style>:host{display:block;border-radius:var(--ha-card-border-radius,12px);border:1px solid rgba(127,127,127,0.18);font-family:Roboto,system-ui,sans-serif}</style><slot></slot>`;
+    }
+  });
+</script>
+<script src="dist/robovac-card.js"></script>
+<script>
+  const now = Date.now();
+  const min = 60e3, hr = 3600e3, day = 86400e3;
+  const iso = (t) => new Date(t).toISOString();
+  // Past runs: [start ago, minutes, routine pressed]
+  const RUNS = [
+    [day + 6 * hr, 42, "Mop"], [day + 12 * hr, 16, "Kitchen"],
+    [2 * day + 3 * hr, 67, "Vacuum"], [2 * day + 9 * hr, 16, "Kitchen"], [4 * day, 51, "Vacuum"],
+  ];
+  const BTN = { Vacuum: "button.qrevo_vacuum", Mop: "button.qrevo_mop", Kitchen: "button.qrevo_kitchen" };
+  function vacHistory(start, running) {
+    const out = [{ s: "docked", lu: start / 1000 }];
+    for (const [ago, mins] of [...RUNS].reverse()) {
+      const t = now - ago;
+      if (t < start) continue;
+      out.push({ s: "cleaning", lu: t / 1000 }, { s: "returning", lu: (t + (mins - 2) * min) / 1000 }, { s: "docked", lu: (t + mins * min) / 1000 });
+    }
+    if (running) out.push({ s: "cleaning", lu: (now - 12 * min) / 1000 }, { s: running, lu: (now - 1 * min) / 1000 });
+    return out;
+  }
+  function pressHistory(name, start, extra) {
+    const presses = RUNS.filter((r) => r[2] === name).map((r) => now - r[0] - 20e3);
+    if (extra) presses.push(extra);
+    return presses.filter((t) => t >= start).sort().map((t) => ({ s: iso(t), lu: t / 1000 }));
+  }
+  function makeHass({ vacState = "docked", running = null, kitchenNow = false, sensors = true, battery = 100, drying = 4800, dark = true }) {
+    const kitchenPress = kitchenNow ? now - 12 * min - 20e3 : null;
+    const states = {
+      "vacuum.qrevo": { entity_id: "vacuum.qrevo", state: vacState, last_changed: iso(now - (vacState === "docked" ? 20 * hr : 12 * min)),
+        attributes: { friendly_name: "Roborock Qrevo Edge", fan_speed: "turbo", battery_level: battery } },
+    };
+    if (sensors) Object.assign(states, {
+      "sensor.qrevo_battery": { state: String(battery), attributes: { device_class: "battery", unit_of_measurement: "%" } },
+      "sensor.qrevo_status": { state: { docked: "charging", cleaning: "segment_cleaning", returning: "returning_home", error: "error" }[vacState] || vacState, attributes: {} },
+      "sensor.qrevo_last_clean_end": { state: iso(now - day - 6 * hr + 42 * min), attributes: { device_class: "timestamp" } },
+      "sensor.qrevo_cleaning_time": { state: "720", attributes: { unit_of_measurement: "s" } },
+      "sensor.qrevo_cleaning_area": { state: "8.4", attributes: { unit_of_measurement: "m²" } },
+      "sensor.dock_mop_drying_remaining_time": { state: String(drying), attributes: { unit_of_measurement: "s" } },
+    });
+    for (const [name, id] of Object.entries(BTN)) {
+      const presses = pressHistory(name, 0, name === "Kitchen" ? kitchenPress : null);
+      states[id] = { entity_id: id, state: presses.length ? presses[presses.length - 1].s : "unknown", attributes: {} };
+    }
+    const labels = { charging: "Charging", segment_cleaning: "Segment cleaning", returning_home: "Returning home", error: "Error", docked: "Docked", idle: "Idle" };
+    return {
+      language: "en",
+      locale: { language: "en-GB", time_format: "language", time_zone: "local" },
+      config: { time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+      themes: { darkMode: dark },
+      states,
+      entities: {},
+      formatEntityState: (s) => labels[s.state] || s.state,
+      formatEntityAttributeValue: (s, a) => ({ turbo: "Turbo" })[s.attributes[a]] || s.attributes[a],
+      callService: async (d, s, data, target) => console.log("callService", d, s, data, target),
+      async callWS(msg) {
+        const start = Date.parse(msg.start_time);
+        await new Promise((r) => setTimeout(r, 100));
+        const out = {};
+        for (const id of msg.entity_ids) {
+          if (id === "vacuum.qrevo") out[id] = vacHistory(start, running);
+          else {
+            const name = Object.keys(BTN).find((n) => BTN[n] === id);
+            out[id] = pressHistory(name, start, name === "Kitchen" ? kitchenPress : null);
+          }
+        }
+        return out;
+      },
+    };
+  }
+  const ROUTINES = [
+    { name: "Vacuum", icon: "mdi:robot-vacuum", entity: BTN.Vacuum },
+    { name: "Mop", icon: "mdi:water-outline", entity: BTN.Mop },
+    { name: "Kitchen", icon: "mdi:silverware-fork-knife", entity: BTN.Kitchen },
+  ];
+  function mount(id, config, hassOpts) {
+    const el = document.createElement("robovac-card");
+    el.setConfig({ type: "custom:robovac-card", entity: "vacuum.qrevo", ...config });
+    el.hass = makeHass(hassOpts || {});
+    document.getElementById(id).appendChild(el);
+  }
+  mount("c1", { routines: ROUTINES });
+  mount("c2", { routines: ROUTINES, theme: "black", accent: "#37CF8D" },
+        { vacState: "cleaning", running: "cleaning", kitchenNow: true, battery: 76, drying: 0 });
+  mount("c3", { routines: ROUTINES, theme: "white", shape: "pill", accent: "#FF9800", show_history: true }, { dark: false });
+  mount("c4", {
+    controls: [],
+    routines: [
+      { name: "Living", icon: "mdi:sofa-outline", action: "vacuum.send_command" },
+      { name: "Bedroom", icon: "mdi:bed-outline", action: "vacuum.send_command" },
+      { name: "Kitchen", icon: "mdi:silverware-fork-knife", entity: BTN.Kitchen },
+      { name: "Bath", icon: "mdi:shower", action: "vacuum.send_command" },
+    ],
+  }, { vacState: "returning", running: "returning", battery: 18, drying: 0 });
+  mount("c5", { title: "Upstairs" }, { sensors: false, battery: 64 });
+  mount("c6", { routines: ROUTINES }, { vacState: "error", running: "error", battery: 40, drying: 0 });
+</script>
+</body>
+</html>
