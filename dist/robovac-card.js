@@ -9,7 +9,7 @@
 (() => {
 // Everything lives in this function's scope, so the card can't clash with other
 // cards on the page even when it is loaded as a plain script, not a module.
-const CARD_VERSION = "1.0.6";
+const CARD_VERSION = "1.0.1";
 
 const DEFAULTS = {
   theme: "auto",
