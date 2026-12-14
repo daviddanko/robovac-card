@@ -9,7 +9,7 @@
 (() => {
 // Everything lives in this function's scope, so the card can't clash with other
 // cards on the page even when it is loaded as a plain script, not a module.
-const CARD_VERSION = "1.0.4";
+const CARD_VERSION = "1.0.5";
 
 const DEFAULTS = {
   theme: "auto",
@@ -664,9 +664,9 @@ class RobovacCard extends HTMLElement {
             <div class="big ${String(big).length > 10 ? "long" : ""}">${escapeHtml(big)}</div>
             ${sub ? `<div class="sub">${escapeHtml(sub)}</div>` : ""}
             ${chip}
-            ${battery != null ? `<div class="bar"><span style="width:${Math.max(0, Math.min(100, battery))}%;background:${batColor}"></span></div>` : ""}
           </div>
           <div class="panel-icon">${icon(vac.attributes?.icon || "mdi:robot-vacuum")}</div>
+          ${battery != null ? `<div class="bar"><span style="width:${Math.max(0, Math.min(100, battery))}%;background:${batColor}"></span></div>` : ""}
         </div>`;
 
       // Buttons: routines on one row, controls on the next
@@ -756,7 +756,7 @@ class RobovacCard extends HTMLElement {
         .corner { font-size: 13px; color: var(--muted); white-space: nowrap; }
         .panel {
           margin: 0 14px 12px; padding: 16px 18px; border-radius: ${shape.panel};
-          background: var(--tint); display: flex; align-items: center; gap: 12px;
+          background: var(--tint); display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
         }
         .panel-text { flex: 1; min-width: 0; }
         .label { font-size: 13px; font-weight: 500; color: var(--accent-text); }
@@ -773,7 +773,8 @@ class RobovacCard extends HTMLElement {
           font-size: 12px; font-weight: 500; background: color-mix(in srgb, currentColor 9%, transparent); --mdc-icon-size: 16px;
         }
         .chip.warn { color: var(--warning-color, #ffa600); background: color-mix(in srgb, var(--warning-color, #ffa600) 14%, transparent); }
-        .bar { margin-top: 10px; height: 4px; border-radius: 2px; background: var(--soft); overflow: hidden; }
+        /* battery bar: full panel width, under the icon too; the empty part is a visible track */
+        .bar { flex: 1 0 100%; margin-top: 2px; height: 4px; border-radius: 2px; background: color-mix(in srgb, currentColor 14%, transparent); overflow: hidden; }
         .bar span { display: block; height: 100%; }
         .panel-icon {
           flex: 0 0 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
